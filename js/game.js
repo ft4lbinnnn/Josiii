@@ -1,9 +1,43 @@
 window.LittleGame = (() => {
-  let game=null, activeScene="garden", found=new Set(), sceneObjects=[], player=null, move={x:0,y:0}, touchDir="", keys=null, config=null, startupTimer=null;
+  let game=null, activeScene="garden", found=new Set(), sceneObjects=[], player=null, move={x:0,y:0}, touchDir="", keys=null, config=null, startupTimer=null, phaserLoading=null, phaserLogged=false;
   const portrait=()=>window.innerWidth<700 && window.innerHeight>window.innerWidth;
   const viewport=()=>portrait()?{w:540,h:900}:{w:960,h:600};
+  function logPhaserLoaded(source){
+    if(phaserLogged)return;
+    phaserLogged=true;
+    console.info(`[Josiii] Phaser loaded${source?` from ${source}`:""} (version ${window.Phaser.VERSION||"unknown"}).`);
+  }
+  function loadPhaserFallback(){
+    if(phaserLoading)return phaserLoading;
+    const sources=[
+      "https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js",
+      "https://raw.githubusercontent.com/phaserjs/phaser/v3.80.1/dist/phaser.min.js",
+      "https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js",
+      "https://unpkg.com/phaser@3.80.1/dist/phaser.min.js"
+    ];
+    phaserLoading=new Promise((resolve,reject)=>{
+      let index=0;
+      const tryNext=()=>{
+        if(index===sources.length){reject(new Error("All Phaser CDN fallbacks failed to load."));return;}
+        const src=sources[index++],script=document.createElement("script");
+        script.src=src;script.async=true;
+        script.onload=()=>{if(window.Phaser&&window.Phaser.Game){logPhaserLoaded(src);resolve();}else tryNext();};
+        script.onerror=()=>{console.warn(`[Josiii] Phaser fallback failed: ${src}`);tryNext();};
+        document.head.appendChild(script);
+      };
+      tryNext();
+    });
+    return phaserLoading;
+  }
+  if(window.Phaser)logPhaserLoaded();
+  window.addEventListener("error",event=>{
+    if(event.target===window){console.error("[Josiii] Runtime error:",event.error||event.message);if(game)showGameError("A game runtime error occurred. Please refresh the page to continue.");}
+  });
+  window.addEventListener("unhandledrejection",event=>{
+    console.error("[Josiii] Runtime error:",event.reason);if(game)showGameError("A game runtime error occurred. Please refresh the page to continue.");
+  });
   function showGameError(message,error){
-    if(error)console.error("The game could not start:",error);
+    if(error)console.error("[Josiii] Runtime error:",error);
     const el=document.getElementById("gameError");
     if(el){el.textContent=message;el.classList.remove("hidden");}
     if(startupTimer){clearTimeout(startupTimer);startupTimer=null;}
@@ -54,17 +88,25 @@ window.LittleGame = (() => {
   function openFinal(){LittleUI.modal(`<div class="final-scene"><div class="big-sun">🌅</div><p class="eyebrow">YOU MADE IT TO THE END</p><h2>A little world, just for you.</h2><p>${LittleUI.escapeHtml(config.finalMessage)}</p><div class="final-actions"><button class="primary-btn" id="finalLetter">Read your letter ♡</button><button class="secondary-btn" id="finalTicket">Golden ticket</button><button class="secondary-btn" id="finalAlbum">Photo album</button></div></div>`);document.getElementById("finalLetter").onclick=openLetter;document.getElementById("finalTicket").onclick=openGift;document.getElementById("finalAlbum").onclick=openAlbum;}
   function start(){
     if(game)return;
-    if(!window.Phaser||!window.Phaser.Game){showGameError("The game engine could not load. Check your internet connection, then refresh the page.");return false;}
+    if(!window.Phaser||!window.Phaser.Game){
+      if(phaserLoading)return false;
+      showGameError("Loading the game engine. Please wait…");
+      loadPhaserFallback().then(()=>{phaserLoading=null;start();}).catch(error=>{phaserLoading=null;showGameError("Phaser could not be loaded from the available CDNs. Check your connection and refresh the page.",error);});
+      return false;
+    }
+    logPhaserLoaded();
     const errorEl=document.getElementById("gameError");if(errorEl){errorEl.textContent="";errorEl.classList.add("hidden");}
     class World extends Phaser.Scene{
       constructor(){super("world");}
-      init(data){this.worldName=data.name||activeScene;this.restorePosition=data.position||null;this.resizing=!!data.resizing;}
+      init(data){this.worldName=data.name||activeScene;this.restorePosition=data.position||null;this.resizing=!!data.resizing;console.info(`[Josiii] World scene started: ${this.worldName}.`);}
       create(){
-        try{this.createWorld();sceneStarted=true;if(startupTimer){clearTimeout(startupTimer);startupTimer=null;}}
+        try{this.createWorld();sceneStarted=true;console.info(`[Josiii] World scene created: ${this.worldName} (${this.worldWidth}x${this.worldHeight}).`);if(startupTimer){clearTimeout(startupTimer);startupTimer=null;}}
         catch(error){showGameError("The game environment could not be created. Please refresh the page and try again.",error);throw error;}
       }
       createWorld(){
-        const name=this.worldName,meta=sceneMeta[name],size=this.scale.gameSize,v=viewport(),W=this.worldWidth=Math.max(1,size.width||v.w),H=this.worldHeight=Math.max(1,size.height||v.h),g=this.add.graphics();
+        const name=this.worldName,meta=sceneMeta[name],size=this.scale.gameSize,v=viewport(),W=Math.max(1,size.width||v.w),H=Math.max(1,size.height||v.h),g=this.add.graphics();
+        this.worldWidth=W;
+        this.worldHeight=H;
         g.fillStyle(meta.sky,1);g.fillRect(0,0,W,H);
         // soft clouds or stars
         if(name==="forest"){for(let i=0;i<75;i++){let x=(i*137)%W,y=(i*71)%(H*.38);this.add.circle(x,y,1.5+(i%3),0xfff4c6,.8);}this.add.circle(W*.79,H*.12,48,0xffe9b5);this.add.circle(W*.82,H*.10,45,meta.sky);}
@@ -96,13 +138,26 @@ window.LittleGame = (() => {
       rainbow(x,y){const g=this.add.graphics();[0xff8aa7,0xffc56e,0xfff1a1,0x9bdbad,0x9fc9f1,0xc6a5ee].forEach((c,i)=>{g.lineStyle(8,c,0.9);g.beginPath();g.arc(x,y,125-i*12,Math.PI,Math.PI*2,false);g.strokePath();});}
       makePerson(x,y,emoji,color){const shadow=this.add.ellipse(x,y+17,46,15,0x315b43,.25);const body=this.add.container(x,y);body.add([this.add.ellipse(0,7,34,37,color).setStrokeStyle(2,0xffffff),this.add.circle(0,-17,20,0xffdfc4).setStrokeStyle(2,0xffffff),this.add.text(0,-18,emoji,{fontSize:"25px"}).setOrigin(.5)]);body.setDepth(y);return{body,shadow};}
       makeCollectible(o){const x=o.x,y=o.y;let emoji=o.scene==="waterfall"?"💎":o.scene==="forest"?"⭐":o.scene==="memory"?"💖":"🌸";let glow=this.add.circle(x,y,24,0xfff6b5,.22).setStrokeStyle(2,0xfff5bf,.6);let art=this.add.text(x,y,emoji,{fontSize:"31px"}).setOrigin(.5);let stem=this.add.ellipse(x,y+20,14,5,0x438a55);let obj={...o,glow,art,sceneRef:this};if(o.found){glow.setAlpha(.1);art.setAlpha(.25);}else this.tweens.add({targets:glow,scale:1.3,alpha:.45,duration:900,yoyo:true,repeat:-1});sceneObjects[sceneObjects.findIndex(a=>a.id===o.id)]=obj;}
-      update(time,delta){if(!this.player)return;let vx=0,vy=0,k=this.keys,W=this.worldWidth,H=this.worldHeight;if(k.LEFT.isDown||k.A.isDown)vx=-1;if(k.RIGHT.isDown||k.D.isDown)vx=1;if(k.UP.isDown||k.W.isDown)vy=-1;if(k.DOWN.isDown||k.S.isDown)vy=1;if(touchDir==="left")vx=-1;if(touchDir==="right")vx=1;if(touchDir==="up")vy=-1;if(touchDir==="down")vy=1;if(!document.getElementById("dialogue").classList.contains("hidden"))vx=vy=0;if(vx&&vy){vx*=.707;vy*=.707;}this.player.body.x=Phaser.Math.Clamp(this.player.body.x+vx*175*delta/1000,35,W-35);this.player.body.y=Phaser.Math.Clamp(this.player.body.y+vy*175*delta/1000,portrait()?H*.40:Math.min(250,H*.4),H-(portrait()?90:30));this.player.shadow.setPosition(this.player.body.x,this.player.body.y+17);this.player.body.setDepth(this.player.body.y);this.friend.body.setDepth(this.friend.body.y);if(Phaser.Input.Keyboard.JustDown(k.SPACE))interact(this.player.body.x,this.player.body.y,this.worldName);}
+      update(time,delta){if(!this.player)return;let vx=0,vy=0,k=this.keys;if(k.LEFT.isDown||k.A.isDown)vx=-1;if(k.RIGHT.isDown||k.D.isDown)vx=1;if(k.UP.isDown||k.W.isDown)vy=-1;if(k.DOWN.isDown||k.S.isDown)vy=1;if(touchDir==="left")vx=-1;if(touchDir==="right")vx=1;if(touchDir==="up")vy=-1;if(touchDir==="down")vy=1;if(!document.getElementById("dialogue").classList.contains("hidden"))vx=vy=0;if(vx&&vy){vx*=.707;vy*=.707;}this.player.body.x=Phaser.Math.Clamp(this.player.body.x+vx*175*delta/1000,35,this.worldWidth-35);this.player.body.y=Phaser.Math.Clamp(this.player.body.y+vy*175*delta/1000,portrait()?this.worldHeight*.40:Math.min(250,this.worldHeight*.4),this.worldHeight-(portrait()?90:30));this.player.shadow.setPosition(this.player.body.x,this.player.body.y+17);this.player.body.setDepth(this.player.body.y);this.friend.body.setDepth(this.friend.body.y);if(Phaser.Input.Keyboard.JustDown(k.SPACE))interact(this.player.body.x,this.player.body.y,this.worldName);}
     }
     const v=viewport();let sceneStarted=false;
     startupTimer=setTimeout(()=>{if(!sceneStarted)showGameError("The game is taking too long to start. Check your connection and refresh the page.");},10000);
-    try{game=new Phaser.Game({type:Phaser.AUTO,parent:"gameHost",width:v.w,height:v.h,backgroundColor:"#a8d9e9",scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[World],render:{antialias:false,roundPixels:true,powerPreference:"low-power"}});
+    const makeGame=type=>new Phaser.Game({type,parent:"gameHost",width:v.w,height:v.h,backgroundColor:"#a8d9e9",scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[World],render:{antialias:false,roundPixels:true,powerPreference:"low-power"}});
+    try{
+      game=makeGame(Phaser.AUTO);
+      console.info(`[Josiii] Game initialized (${v.w}x${v.h}, ${game.renderer?.type===Phaser.CANVAS?"Canvas":"WebGL"}).`);
       return true;
-    }catch(error){game=null;showGameError("The game engine could not initialize. Please refresh the page and try again.",error);return false;}
+    }catch(error){
+      game=null;
+      const message=String(error?.message||error).toLowerCase();
+      if(!message.includes("webgl")||!message.includes("unsupported")||!Phaser.CANVAS){showGameError("The game engine could not initialize. Please refresh the page and try again.",error);return false;}
+      console.warn("[Josiii] WebGL is unavailable; retrying with the Phaser Canvas renderer.",error);
+      try{
+        game=makeGame(Phaser.CANVAS);
+        console.info(`[Josiii] Game initialized (${v.w}x${v.h}, Canvas fallback).`);
+        return true;
+      }catch(canvasError){game=null;showGameError("Neither WebGL nor Canvas could initialize. Please refresh the page and try again.",canvasError);return false;}
+    }
   }
   function setTouch(dir){touchDir=dir;}
   function setup(){

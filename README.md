@@ -14,7 +14,7 @@ A personalised, browser-based virtual gift adventure built with HTML, CSS, JavaS
 - Responsive layout for phones, tablets and desktop.
 
 ## Run locally
-Open the folder in VS Code and use Live Server, or open `index.html` in a modern browser. Phaser and fonts load from CDNs, so internet access is required for those assets.
+Open the folder in VS Code and use Live Server, or open `index.html` in a modern browser. Phaser is bundled locally; Google Fonts are optional and load from a CDN.
 
 ## Personalise
 Open `admin.html`, change the sender and recipient, edit dialogue and messages, add photos, then click **Save changes**. Use **Preview gift** to open the experience.
