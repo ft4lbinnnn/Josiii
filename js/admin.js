@@ -1,0 +1,17 @@
+window.addEventListener("DOMContentLoaded",()=>{
+ const $=id=>document.getElementById(id);let cfg=window.loadWorldConfig();
+ const fields=["sender","recipient","recipientCharacter","openingTitle","letter","finalMessage","ticketTitle","ticketMessage"];
+ fields.forEach(k=>$(k).value=cfg[k]||"");
+ ["Garden","Waterfall","Forest","Memory"].forEach(k=>{$("scene"+k).checked=!!cfg.scenes[k.toLowerCase()];$("dialogue"+k).value=(cfg.dialogues[k.toLowerCase()]||[]).map(([n,t])=>`${n}: ${t}`).join("\n");});
+ let photos=cfg.photos||[];
+ function renderPhotos(){$("photoList").innerHTML="";photos.forEach((p,i)=>{let d=document.createElement("div");d.className="photo-item";let img=document.createElement("img");img.src=p.data;let input=document.createElement("input");input.value=p.caption||"";input.placeholder="Caption";input.addEventListener("input",()=>photos[i].caption=input.value);let del=document.createElement("button");del.type="button";del.textContent="Remove photo";del.onclick=()=>{photos.splice(i,1);renderPhotos();};d.append(img,input,del);$("photoList").append(d);});}
+ renderPhotos();
+ $("photoFiles").addEventListener("change",async e=>{for(const f of [...e.target.files]){if(!f.type.startsWith("image/"))continue;const data=await resizeImage(f,1000,.78);photos.push({data,caption:f.name.replace(/\.[^.]+$/,"")});}renderPhotos();e.target.value="";});
+ function resizeImage(file,max,w){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const im=new Image();im.onload=()=>{const scale=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement("canvas");c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext("2d").drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL("image/jpeg",w));};im.onerror=reject;im.src=r.result;};r.readAsDataURL(file);});}
+ function parseDialogue(s){return s.split("\n").map(line=>{const ix=line.indexOf(":");return ix>0?[line.slice(0,ix).trim(),line.slice(ix+1).trim()]:null;}).filter(x=>x&&x[1]);}
+ function collect(){let next={...cfg};fields.forEach(k=>next[k]=$(k).value.trim());next.scenes={garden:$("sceneGarden").checked,waterfall:$("sceneWaterfall").checked,forest:$("sceneForest").checked,memory:$("sceneMemory").checked};["Garden","Waterfall","Forest","Memory"].forEach(k=>next.dialogues[k.toLowerCase()]=parseDialogue($("dialogue"+k).value));next.photos=photos;return next;}
+ $("creatorForm").addEventListener("submit",e=>{e.preventDefault();cfg=collect();try{localStorage.setItem("littleWorldConfig",JSON.stringify(cfg));$("status").textContent="Saved! Your personalised world is ready to preview. ♡";}catch(err){$("status").textContent="Storage is full. Try removing a few photos or using smaller images."; }});
+ $("previewBtn").onclick=()=>{cfg=collect();try{localStorage.setItem("littleWorldConfig",JSON.stringify(cfg));location.href="index.html";}catch(e){$("status").textContent="Could not save preview. Reduce photo sizes.";}}
+ $("shareBtn").onclick=async()=>{cfg=collect();let link=location.origin+location.pathname.replace(/admin\.html$/,"index.html")+"?gift="+btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));try{await navigator.clipboard.writeText(link);$("status").textContent="Share link copied! Anyone with the link can open this version."; }catch(e){$("status").textContent=link;}}
+ $("resetBtn").onclick=()=>{if(confirm("Reset this creator studio to the starter content?")){localStorage.removeItem("littleWorldConfig");location.reload();}};
+});

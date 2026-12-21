@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9b6ff"><title>A Little World For You</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<script defer src="js/config.js"></script><script defer src="js/ui.js"></script><script defer src="js/game.js"></script><script defer src="js/app.js"></script>
+</head>
+<body>
+<main id="app">
+<section id="intro" class="screen">
+  <div class="sky-decor" aria-hidden="true"><i>♡</i><i>✦</i><i>✿</i><i>✧</i><i>♡</i></div>
+  <button id="soundToggle" class="sound-toggle">♫ Sound off</button>
+  <div class="intro-card">
+    <div class="intro-pals"><span class="pal">🐻</span><span class="heart">♡</span><span class="pal">🐰</span></div>
+    <p class="eyebrow">A tiny universe, made with care</p>
+    <h1 id="openingTitle">A Little World<br><em>For You</em></h1>
+    <p class="subtitle">Someone made this little universe just for <b id="recipientIntro">you</b>.</p>
+    <button id="startBtn" class="primary-btn">Start adventure <span>✦</span></button>
+    <p class="microcopy">Take your time. There are little things to discover.</p>
+  </div>
+  <div class="intro-footer">MADE OF LITTLE MOMENTS & A LOT OF HEARTS</div>
+</section>
+
+<section id="worldScreen" class="screen hidden">
+  <header class="hud">
+    <div class="brand">✿ <span>A Little World</span></div>
+    <div class="hud-center"><span id="sceneLabel">Flower Garden</span><span class="divider-dot">·</span><span>✦ <b id="collectCount">0</b>/<b id="collectTotal">12</b></span></div>
+    <div class="hud-actions"><button id="journalBtn" class="hud-btn">♡ <span>Memories</span></button><button id="worldMapBtn" class="hud-btn">◎ <span>Worlds</span></button><button id="soundWorldBtn" class="hud-btn" aria-label="Toggle sound">♫</button></div>
+  </header>
+  <div id="gameHost"></div>
+  <div class="world-caption" id="worldCaption">A little garden full of lovely things.</div>
+  <div class="mobile-controls" id="mobileControls">
+    <button data-dir="up">▲</button><div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
+  </div>
+  <div class="control-tip"><span class="desktop-only">WASD / Arrow keys to move · Space to interact</span><span class="mobile-only">Use the arrows to move · Tap glowing things</span></div>
+  <section id="dialogue" class="dialogue hidden" aria-live="polite">
+    <div class="dialogue-face" id="dialogueFace">🐻</div><div class="dialogue-body"><small id="dialogueName">Milo</small><p id="dialogueText"></p></div><button id="dialogueNext" class="next-btn">Next →</button>
+  </section>
+  <div id="toast" class="toast hidden"></div>
+</section>
+</main>
+
+<!-- Modal surfaces -->
+<div id="modalLayer" class="modal-layer hidden">
+  <section class="modal-card" role="dialog" aria-modal="true">
+    <button class="modal-close" id="modalClose" aria-label="Close">×</button>
+    <div id="modalContent"></div>
+  </section>
+</div>
+
+<template id="mapTemplate">
+  <p class="eyebrow">CHOOSE YOUR NEXT LITTLE PLACE</p><h2>Explore the world</h2>
+  <div class="world-choices">
+    <button data-scene="garden"><span>🌷</span><b>Flower Garden</b><small>Where our story begins</small></button>
+    <button data-scene="waterfall"><span>🌈</span><b>Rainbow Falls</b><small>A colourful little escape</small></button>
+    <button data-scene="forest"><span>🌙</span><b>Whispering Forest</b><small>For quiet thoughts and stars</small></button>
+    <button data-scene="memory"><span>🌅</span><b>Memory Bridge</b><small>One last special place</small></button>
+  </div>
+</template>
+</body></html>
