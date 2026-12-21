@@ -1,7 +1,13 @@
 window.LittleGame = (() => {
-  let game=null, activeScene="garden", found=new Set(), sceneObjects=[], player=null, move={x:0,y:0}, touchDir="", keys=null, config=null;
+  let game=null, activeScene="garden", found=new Set(), sceneObjects=[], player=null, move={x:0,y:0}, touchDir="", keys=null, config=null, startupTimer=null;
   const portrait=()=>window.innerWidth<700 && window.innerHeight>window.innerWidth;
   const viewport=()=>portrait()?{w:540,h:900}:{w:960,h:600};
+  function showGameError(message,error){
+    if(error)console.error("The game could not start:",error);
+    const el=document.getElementById("gameError");
+    if(el){el.textContent=message;el.classList.remove("hidden");}
+    if(startupTimer){clearTimeout(startupTimer);startupTimer=null;}
+  }
   const sceneMeta={
     garden:{label:"Flower Garden",caption:"A little garden full of lovely things.",sky:0xa8d9e9,ground:0x78b985,hill:0x9bcfa2,accent:0xf28eb5},
     waterfall:{label:"Rainbow Falls",caption:"Follow the sound of water and find the rainbow.",sky:0x9bcbe9,ground:0x69b9b2,hill:0x719caa,accent:0xffd36f},
@@ -48,11 +54,17 @@ window.LittleGame = (() => {
   function openFinal(){LittleUI.modal(`<div class="final-scene"><div class="big-sun">🌅</div><p class="eyebrow">YOU MADE IT TO THE END</p><h2>A little world, just for you.</h2><p>${LittleUI.escapeHtml(config.finalMessage)}</p><div class="final-actions"><button class="primary-btn" id="finalLetter">Read your letter ♡</button><button class="secondary-btn" id="finalTicket">Golden ticket</button><button class="secondary-btn" id="finalAlbum">Photo album</button></div></div>`);document.getElementById("finalLetter").onclick=openLetter;document.getElementById("finalTicket").onclick=openGift;document.getElementById("finalAlbum").onclick=openAlbum;}
   function start(){
     if(game)return;
+    if(!window.Phaser||!window.Phaser.Game){showGameError("The game engine could not load. Check your internet connection, then refresh the page.");return false;}
+    const errorEl=document.getElementById("gameError");if(errorEl){errorEl.textContent="";errorEl.classList.add("hidden");}
     class World extends Phaser.Scene{
       constructor(){super("world");}
-      init(data){this.worldName=data.name||activeScene;}
+      init(data){this.worldName=data.name||activeScene;this.restorePosition=data.position||null;this.resizing=!!data.resizing;}
       create(){
-        const name=this.worldName,meta=sceneMeta[name],v=viewport(),W=v.w,H=v.h,g=this.add.graphics();
+        try{this.createWorld();sceneStarted=true;if(startupTimer){clearTimeout(startupTimer);startupTimer=null;}}
+        catch(error){showGameError("The game environment could not be created. Please refresh the page and try again.",error);throw error;}
+      }
+      createWorld(){
+        const name=this.worldName,meta=sceneMeta[name],size=this.scale.gameSize,v=viewport(),W=this.worldWidth=Math.max(1,size.width||v.w),H=this.worldHeight=Math.max(1,size.height||v.h),g=this.add.graphics();
         g.fillStyle(meta.sky,1);g.fillRect(0,0,W,H);
         // soft clouds or stars
         if(name==="forest"){for(let i=0;i<75;i++){let x=(i*137)%W,y=(i*71)%(H*.38);this.add.circle(x,y,1.5+(i%3),0xfff4c6,.8);}this.add.circle(W*.79,H*.12,48,0xffe9b5);this.add.circle(W*.82,H*.10,45,meta.sky);}
@@ -61,36 +73,43 @@ window.LittleGame = (() => {
         if(name==="waterfall"){g.fillStyle(0x5b8ea2,1);g.fillTriangle(W*.62,H*.18,W*.95,H*.48,W*.25,H*.48);g.fillStyle(0x8be4e2,1);g.fillRect(W*.48,H*.27,W*.16,H*.34);g.fillEllipse(W*.56,H*.62,W*.55,45,0x82d9d1,.8);this.rainbow(W*.56,H*.29);}
         if(name==="forest"){this.tree(W*.15,H*.62,1.25,0x244b48);this.tree(W*.85,H*.62,1.25,0x244b48);this.add.circle(W*.5,H*.68,45,0xffa65a,.17);this.add.circle(W*.5,H*.68,24,0xffc66e,.7);this.add.text(W*.46,H*.65,"🔥",{fontSize:"42px"});}
         if(name==="memory"){g.fillStyle(0x4d8284,.8);g.fillRect(0,H*.68,W,H*.32);g.lineStyle(3,0xffd9a2,.5);for(let i=0;i<14;i++)g.lineBetween(0,H*.70+i*15,W,H*.70+i*15);g.fillStyle(0xb57c69,1);g.fillPoints([new Phaser.Geom.Point(W*.20,H*.72),new Phaser.Geom.Point(W*.32,H*.57),new Phaser.Geom.Point(W*.68,H*.57),new Phaser.Geom.Point(W*.80,H*.72)],true);this.add.text(W*.44,H*.51,"♡",{fontSize:"70px",color:"#fff0d0"});}
-        if(name==="garden"){this.tree(W*.12,H*.62,1.0,0x4d9b68);this.tree(W*.88,H*.62,1.0,0x4d9b68);}
+        if(name==="garden"){this.tree(W*.12,H*.62,1.0,0x4d9b68);this.tree(W*.88,H*.62,1.0,0x4d9b68);this.gardenDetails(W,H);}
         if(name==="waterfall"){this.tree(W*.12,H*.62,.85,0x478c70);this.tree(W*.88,H*.62,.85,0x478c70);}
         if(name!=="forest")this.path(W,H);
         const sign=this.add.container(W/2,H*.43);sign.add([this.add.rectangle(0,20,10,65,0x91613e),this.add.rectangle(0,-12,145,48,0xb47a4c).setStrokeStyle(4,0xe7c69a),this.add.text(0,-12,meta.label,{fontFamily:"Nunito",fontSize:"14px",fontStyle:"bold",color:"#fff6e9"}).setOrigin(.5)]);
         const local=collectibles.map((c,i)=>({c,i})).filter(x=>x.c[0]===name);
         sceneObjects=local.map(({c,i},j)=>({id:i,scene:c[0],message:c[1],x:W*(.18+(j%3)*.32),y:H*(.49+Math.floor(j/3)*.18),found:found.has(i)}));
         sceneObjects.forEach(o=>this.makeCollectible(o));
-        this.player=this.makePerson(W*.43,H*.83,"🐻",0x8e6ab2);this.friend=this.makePerson(W*.58,H*.83,"🐰",0xd88ca8);
+        this.player=this.makePerson(W*(this.restorePosition?.x??.43),H*(this.restorePosition?.y??.83),"🐻",0x8e6ab2);this.friend=this.makePerson(W*.58,H*.83,"🐰",0xd88ca8);
         this.keys=this.input.keyboard.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE");
         this.cameras.main.setBounds(0,0,W,H);this.cameras.main.startFollow(this.player.body,false,.08,.08);this.cameras.main.setZoom(1);
         this.input.on("pointerdown",p=>{const pos=this.cameras.main.getWorldPoint(p.x,p.y);interact(pos.x,pos.y,name);});
-        if(name==="garden"&&!window.gardenIntroShown){window.gardenIntroShown=true;LittleUI.showDialogue(config.dialogues.garden);}
-        else if(config.dialogues[name])LittleUI.showDialogue(config.dialogues[name]);
+        if(!this.resizing&&name==="garden"&&!window.gardenIntroShown){window.gardenIntroShown=true;LittleUI.showDialogue(config.dialogues.garden);}
+        else if(!this.resizing&&config.dialogues[name])LittleUI.showDialogue(config.dialogues[name]);
+        this.scale.on("resize",this.handleResize,this);
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>this.scale.off("resize",this.handleResize,this));
       }
+      handleResize(size){const width=size.width,height=size.height;if(width===this.worldWidth&&height===this.worldHeight)return;const position={x:this.player.body.x/this.worldWidth,y:this.player.body.y/this.worldHeight};this.scene.restart({name:this.worldName,position,resizing:true});}
       path(W=960,H=600){const g=this.add.graphics();g.fillStyle(0xe9d5ad,1);g.fillPoints([new Phaser.Geom.Point(W*.39,H),new Phaser.Geom.Point(W*.61,H),new Phaser.Geom.Point(W*.58,H*.56),new Phaser.Geom.Point(W*.42,H*.56)],true);}
       tree(x,y,s,color){const c=this.add.container(x,y);c.setScale(s);c.add([this.add.rectangle(0,35,28,100,0x91613e),this.add.circle(-25,-25,48,color),this.add.circle(22,-35,54,color),this.add.circle(0,-72,42,color)]);c.setDepth(y-40);}
+      gardenDetails(W,H){const g=this.add.graphics(),colors=[0xf28eb5,0xffd36f,0xb99bf3,0xff8e82,0xffffff];g.lineStyle(2,0x438a55,.9);for(let i=0;i<22;i++){const side=i%2,x=W*(side?.66:.04)+W*(.28*((Math.floor(i/2)+.5)/11)),y=H*(.62+((i*37)%28)/100),size=3+(i%3);g.lineBetween(x,y+13,x,y+2);g.fillStyle(colors[i%colors.length],.95);for(let p=0;p<5;p++){const a=p*Math.PI*2/5;g.fillCircle(x+Math.cos(a)*size,y+Math.sin(a)*size,size*.68);}g.fillStyle(0xffe98a,1);g.fillCircle(x,y,size*.48);}g.lineStyle(2,0x5ca36b,.45);for(let i=0;i<90;i++){const x=(i*67)%W,y=H*(.59+((i*31)%39)/100);if((x>W*.36&&x<W*.64&&y>H*.66))continue;g.lineBetween(x,y,x+((i%3)-1)*3,y-5-(i%6));}}
       rainbow(x,y){const g=this.add.graphics();[0xff8aa7,0xffc56e,0xfff1a1,0x9bdbad,0x9fc9f1,0xc6a5ee].forEach((c,i)=>{g.lineStyle(8,c,0.9);g.beginPath();g.arc(x,y,125-i*12,Math.PI,Math.PI*2,false);g.strokePath();});}
       makePerson(x,y,emoji,color){const shadow=this.add.ellipse(x,y+17,46,15,0x315b43,.25);const body=this.add.container(x,y);body.add([this.add.ellipse(0,7,34,37,color).setStrokeStyle(2,0xffffff),this.add.circle(0,-17,20,0xffdfc4).setStrokeStyle(2,0xffffff),this.add.text(0,-18,emoji,{fontSize:"25px"}).setOrigin(.5)]);body.setDepth(y);return{body,shadow};}
       makeCollectible(o){const x=o.x,y=o.y;let emoji=o.scene==="waterfall"?"💎":o.scene==="forest"?"⭐":o.scene==="memory"?"💖":"🌸";let glow=this.add.circle(x,y,24,0xfff6b5,.22).setStrokeStyle(2,0xfff5bf,.6);let art=this.add.text(x,y,emoji,{fontSize:"31px"}).setOrigin(.5);let stem=this.add.ellipse(x,y+20,14,5,0x438a55);let obj={...o,glow,art,sceneRef:this};if(o.found){glow.setAlpha(.1);art.setAlpha(.25);}else this.tweens.add({targets:glow,scale:1.3,alpha:.45,duration:900,yoyo:true,repeat:-1});sceneObjects[sceneObjects.findIndex(a=>a.id===o.id)]=obj;}
-      update(time,delta){if(!this.player)return;let vx=0,vy=0,k=this.keys;if(k.LEFT.isDown||k.A.isDown)vx=-1;if(k.RIGHT.isDown||k.D.isDown)vx=1;if(k.UP.isDown||k.W.isDown)vy=-1;if(k.DOWN.isDown||k.S.isDown)vy=1;if(touchDir==="left")vx=-1;if(touchDir==="right")vx=1;if(touchDir==="up")vy=-1;if(touchDir==="down")vy=1;if(!document.getElementById("dialogue").classList.contains("hidden"))vx=vy=0;if(vx&&vy){vx*=.707;vy*=.707;}this.player.body.x=Phaser.Math.Clamp(this.player.body.x+vx*175*delta/1000,35,W-35);this.player.body.y=Phaser.Math.Clamp(this.player.body.y+vy*175*delta/1000,portrait()?H*.40:250,H-(portrait()?90:30));this.player.shadow.setPosition(this.player.body.x,this.player.body.y+17);this.player.body.setDepth(this.player.body.y);this.friend.body.setDepth(this.friend.body.y);if(Phaser.Input.Keyboard.JustDown(k.SPACE))interact(this.player.body.x,this.player.body.y,this.worldName);}
+      update(time,delta){if(!this.player)return;let vx=0,vy=0,k=this.keys,W=this.worldWidth,H=this.worldHeight;if(k.LEFT.isDown||k.A.isDown)vx=-1;if(k.RIGHT.isDown||k.D.isDown)vx=1;if(k.UP.isDown||k.W.isDown)vy=-1;if(k.DOWN.isDown||k.S.isDown)vy=1;if(touchDir==="left")vx=-1;if(touchDir==="right")vx=1;if(touchDir==="up")vy=-1;if(touchDir==="down")vy=1;if(!document.getElementById("dialogue").classList.contains("hidden"))vx=vy=0;if(vx&&vy){vx*=.707;vy*=.707;}this.player.body.x=Phaser.Math.Clamp(this.player.body.x+vx*175*delta/1000,35,W-35);this.player.body.y=Phaser.Math.Clamp(this.player.body.y+vy*175*delta/1000,portrait()?H*.40:Math.min(250,H*.4),H-(portrait()?90:30));this.player.shadow.setPosition(this.player.body.x,this.player.body.y+17);this.player.body.setDepth(this.player.body.y);this.friend.body.setDepth(this.friend.body.y);if(Phaser.Input.Keyboard.JustDown(k.SPACE))interact(this.player.body.x,this.player.body.y,this.worldName);}
     }
-    const v=viewport();game=new Phaser.Game({type:Phaser.AUTO,parent:"gameHost",width:v.w,height:v.h,backgroundColor:"#a9d9e9",scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[World],render:{antialias:true,roundPixels:true}});
-    game.events.on("ready",()=>{});
+    const v=viewport();let sceneStarted=false;
+    startupTimer=setTimeout(()=>{if(!sceneStarted)showGameError("The game is taking too long to start. Check your connection and refresh the page.");},10000);
+    try{game=new Phaser.Game({type:Phaser.AUTO,parent:"gameHost",width:v.w,height:v.h,backgroundColor:"#a8d9e9",scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[World],render:{antialias:false,roundPixels:true,powerPreference:"low-power"}});
+      return true;
+    }catch(error){game=null;showGameError("The game engine could not initialize. Please refresh the page and try again.",error);return false;}
   }
   function setTouch(dir){touchDir=dir;}
   function setup(){
     config=window.GAME_CONFIG;
     document.getElementById("worldMapBtn").onclick=showMap;
     document.getElementById("journalBtn").onclick=()=>LittleUI.memories([...found].map(i=>collectibles[i][1]));
-    document.querySelectorAll("#mobileControls button").forEach(btn=>{const d=btn.dataset.dir;btn.addEventListener("pointerdown",e=>{e.preventDefault();setTouch(d);});["pointerup","pointercancel","pointerleave"].forEach(ev=>btn.addEventListener(ev,()=>setTouch("")));});
+    document.querySelectorAll("#mobileControls button").forEach(btn=>{const d=btn.dataset.dir;btn.addEventListener("pointerdown",e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);setTouch(d);});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>btn.addEventListener(ev,()=>setTouch("")));});
     updateCount();
   }
   return {start,setup,openGift,openLetter,openAlbum,openFinal,switchScene,found};
